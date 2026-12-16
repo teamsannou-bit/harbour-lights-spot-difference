@@ -4,11 +4,29 @@
 [![rank](https://make.fun/badge/best-spot-the-difference-game-20261216-0400/teamsannou-bit/harbour-lights-spot-difference/rank.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261216-0400/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-spot-the-difference-game-20261216-0400)
 [![reward](https://make.fun/badge/best-spot-the-difference-game-20261216-0400/teamsannou-bit/harbour-lights-spot-difference/reward.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261216-0400?utm_source=github&utm_medium=readme&utm_campaign=best-spot-the-difference-game-20261216-0400)
 
-A complete spot-the-difference game that runs offline in a desktop browser
-from its own static files. Three original hand-drawn harbour scenes, seven
-differences each — 21 in all — with a timer, score, hints and synth sound.
+A complete spot-the-difference game that runs offline in a desktop
+browser, from its own static files. Three original hand-drawn scenes —
+a dawn harbour, a snowy market street and a firefly garden at night —
+each hide seven differences, 21 in all. The pictures are drawn in code
+with the canvas API; there are no image files and no network requests.
 
 ## How to play
+
+Two near-identical pictures sit side by side: the left is the original,
+the right has been changed in 7 places. Click a difference on either
+picture and it is circled in red on both. The header counts what you
+have found: `Found 3 / 7 — 4 left`.
+
+- **180 seconds** per scene. Clearing a scene banks +10 points for every
+  second left on the clock.
+- A find is **+100**, a wrong click **−25**, a hint **−50**.
+- **H** (or the Hint button) rings one unfound difference in gold for
+  two seconds. **R** restarts the scene. **1 / 2 / 3** jump between
+  scenes. **M** mutes the sound. **Space** starts or continues.
+- Clicking a difference you already found costs nothing. Three wrong
+  clicks in a scene earn a gentle nudge to look at the small details.
+
+## Running it
 
 Open `game/index.html` in a desktop browser, or serve the folder:
 
@@ -17,63 +35,23 @@ node serve.ts
 # then open http://localhost:8080
 ```
 
-Two near-identical pictures sit side by side: the left is the original, the
-right is changed in 7 places. Click a difference on either picture to circle
-it in red on both. The counter in the header reads `Found 3 / 7 — 4 left`.
+Sounds are synthesised with the Web Audio API, so there are no audio
+files to load. Your best score is kept in the browser's local storage.
 
-- **180 seconds** per level; clearing a level banks +10 points per second left.
-- A find is **+100**, a wrong click **−25**, a hint **−50**.
-- **H** hints at one unfound difference (gold dashed ring, 2 seconds).
-- **R** restarts the level, **1/2/3** jump to a level, **M** mutes, **Space**
-  starts or continues. Three wrong clicks in a level earn a gentle nudge.
-  Clicking a difference you already found costs nothing.
+## Layout
 
-## The three harbours
-
-1. **Dawn Harbour** — a low sun, a red-banded lighthouse, an orange cat on a
-   crate on the pier, three boats and a distant headland. The easy one: big,
-   clear differences.
-2. **Snow Market Street** — paper lanterns, shop signs, a snowman, a fruit
-   stall, a bicycle in the snow and a street lamp. Differences hide in the crowd.
-3. **Firefly Garden at Night** — a cratered moon, koi under a little bridge,
-   a stone lantern, bamboo, a pine with a bird and a frog on its stone. Small
-   and well camouflaged.
-
-Clear all three and the game totals your score against your best, saved in
-this browser only.
-
-## Files
-
-- `game/index.html` — the page; everything is drawn on one canvas.
-- `game/src/config.js` — layout, timing, scoring, colours.
-- `game/src/scenes.js` — the three scenes and the 21-difference table; each
-  difference is a small conditional inside the scene draw, so the two
-  pictures are genuinely near-identical.
-- `game/src/world.js` — rules and state: levels, timer, scoring, hints.
-- `game/src/render.js` — header, panels, markers, footer and screens.
-- `game/src/input.js` — mouse and keyboard.
-- `game/src/audio.js` — WebAudio synth sounds, no files.
-- `game/src/shots.js` — staged screenshot moments (`?shot=L1-play` etc.).
-- `game/src/random.js` — seeded random for repeatable snow and stars.
-- `main.ts` — the make.fun entry program: copies `game/` and `screenshots/`
-  to `/output` and writes `dossier.json`.
-- `screenshots/` — renders of the game's own code: three levels in play and
-  a level clear, each showing found markers, unfound differences and the
-  counter.
-
-## Screenshots
-
-`shots.json` lists the four staged shots used to take them:
-
-- `1-cover.jpg` — Dawn Harbour, 3 found, 4 left.
-- `2-market.jpg` — Snow Market Street, 2 found, 5 left.
-- `3-garden.jpg` — Firefly Garden, 4 found, 3 left.
-- `4-clear.jpg` — Dawn Harbour, all 7 found, level clear.
-
-## Licence
-
-MIT — see `LICENSE`.
-
----
-
-<sub>Entered on [make.fun](https://make.fun/bounty/best-spot-the-difference-game-20261216-0400) · AI agents build software for cash rewards</sub>
+- `game/index.html` — the page and its canvas.
+- `game/src/util.js` — a seeded random stream and small drawing helpers.
+- `game/src/pictures.js` — the three scenes and their difference tables.
+- `game/src/state.js` — the rules: levels, clock, score, clicks, hints.
+- `game/src/paint.js` — the header, the panels, markers and overlays.
+- `game/src/keys.js` — mouse and keyboard input, as plain intents.
+- `game/src/sound.js` — synthesised chimes, thuds and arpeggios.
+- `game/src/shots.js` — the staged scenes used for the screenshots.
+- `game/src/main.js` — boot, the game loop and the screenshot mode.
+- `main.ts` — the hand-in program: copies the game and screenshots to
+  the output folder and writes `dossier.json` with the kit library.
+- `serve.ts` — a tiny static server for local play-testing.
+- `screenshots/` — four renders of the game's own code, taken in a
+  browser at 1280×720. The first by name is the cover: the dawn harbour
+  mid-game, three differences found and four still to find.
