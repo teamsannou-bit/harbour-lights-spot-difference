@@ -1,37 +1,62 @@
-// The staged scenes behind ?shot=.... Each one takes a fresh game, plays
-// it forward by finding a fixed set of differences, and leaves it in a
-// state worth photographing: markers on the found differences, several
-// still unfound, and the counter showing how many remain. The same seed
-// always gives the same frame, because the pictures are drawn from a
-// seeded stream and the found sets below are fixed.
+// shots.js — Screenshot presets (?shot=...). The game itself renders these
+// states, so every screenshot is a real render of the game's own code.
+//   ?shot=start   title screen
+//   ?shot=play1   harbour, 10 found
+//   ?shot=play2   market, 12 found, UV lamp glowing
+//   ?shot=play3   garden, 10 found, loupe open
+//   ?shot=play4   library, 12 found, log full
+//   ?shot=end     gallery complete screen
+import { SCENES } from './scenes.js';
 
-import { SCENES } from './pictures.js';
-import { clickAt, startLevel } from './state.js';
-
-// level, found indices, seconds left on the clock, score shown.
-const SHOTS = {
-  'L1-play': { level: 0, found: [0, 1, 4], timeLeft: 98, score: 300 },
-  'L2-play': { level: 1, found: [0, 2], timeLeft: 121, score: 200 },
-  'L3-play': { level: 2, found: [0, 1, 2, 5], timeLeft: 74, score: 400 },
-  'L1-clear': { level: 0, found: [0, 1, 2, 3, 4, 5, 6], timeLeft: 63, score: 1330 },
+const PRESETS = {
+  play1: { scene: 0, found: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], score: 2400, combo: 10, timeLeft: 252 },
+  play2: { scene: 1, found: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], score: 3600, combo: 12, timeLeft: 198, uv: 12 },
+  play3: { scene: 2, found: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], score: 2400, combo: 10, timeLeft: 245, loupe: { x: 980, y: 375 } },
+  play4: { scene: 3, found: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], score: 3600, combo: 12, timeLeft: 176 },
 };
 
-export function stageShot(name, game) {
-  const spec = SHOTS[name] || SHOTS['L1-play'];
-  startLevel(game, spec.level);
-  game.timeLeft = spec.timeLeft;
-  game.score = 0;
-  for (const i of spec.found) {
-    const d = SCENES[spec.level].diffs[i];
-    clickAt(game, d.x, d.y);
+export function applyShotPreset(game, ui) {
+  const params = new URLSearchParams(location.search);
+  const shot = params.get('shot');
+  if (!shot) return false;
+  if (shot === 'start') { ui.showScreen('title'); game.renderHud(); return true; }
+  if (shot === 'end') {
+    game.state.status = 'done';
+    game.state.sceneIndex = 5;
+    game.state.totalFound = 90;
+    game.state.score = 32400;
+    game.state.bestCombo = 5;
+    game.state.misses = 3;
+    game.state.found = new Set(SCENES[5].diffs.slice(0, 5).map((d) => d.id));
+    game.state.foundOrder = SCENES[5].diffs.slice(0, 5).map((d) => d.id);
+    game.state.timeLeft = 41;
+    ui.showScreen('done');
+    game.renderHud();
+    game.renderLog();
+    return true;
   }
-  // The score shown is the staged total (for the clear shot that already
-  // includes the time bonus the clicks banked).
-  game.score = spec.score;
-  game.screen = name === 'L1-clear' ? 'clear' : 'play';
-  return game;
-}
-
-export function shotNames() {
-  return Object.keys(SHOTS);
+  const p = PRESETS[shot];
+  if (!p) return false;
+  game.state.frozen = true; // freeze the clock so the shot is stable
+  game.startScene(p.scene);
+  const scene = SCENES[p.scene];
+  game.state.found = new Set(p.found.map((i) => scene.diffs[i].id));
+  game.state.foundOrder = p.found.map((i) => scene.diffs[i].id);
+  game.state.totalFound = p.found.length;
+  game.state.score = p.score;
+  game.state.combo = p.combo;
+  game.state.bestCombo = p.combo;
+  game.state.timeLeft = p.timeLeft;
+  if (p.uv !== undefined) {
+    game.state.uv.active = true;
+    game.state.uv.target = scene.diffs[p.uv];
+  }
+  if (p.loupe) {
+    game.state.loupe.active = true;
+    game.state.loupe.pos = p.loupe;
+  }
+  ui.showScreen('play');
+  game.renderHud();
+  game.renderLog();
+  return true;
 }

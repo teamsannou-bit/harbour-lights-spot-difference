@@ -1,155 +1,77 @@
-// Boot and the one loop. Two modes share the painter:
-//  - ?shot=<name> stages that scene, paints it twice and sets
-//    window.__shotReady, so a screenshot tool can wait for a settled frame.
-//  - otherwise the game runs: intents from the input layer drive the
-//    state machine, the clock ticks in real time, and the painter draws
-//    every animation frame.
-//
-// The best score lives in localStorage under BEST_KEY and survives visits
-// in this browser only.
+// main.js — Boot the Forger's Gallery: wire the DOM, the canvas, keys and tools.
+import { createGame } from './game.js';
+import { applyShotPreset } from './shots.js';
 
-import { newGame, beginGame, advance, startLevel, tick, clickAt, useHint } from './state.js';
-import { paintGame, FIELD_W, FIELD_H } from './paint.js';
-import { wireInput } from './keys.js';
-import { makeSound } from './sound.js';
-import { stageShot } from './shots.js';
+const $ = (id) => document.getElementById(id);
 
-const BEST_KEY = 'harbour-lights.best';
-const SEED = 20261216;
-
-const params = new URLSearchParams(window.location.search);
-const shot = params.get('shot');
-const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
-const seed = Number.isInteger(seedParam) ? seedParam : SEED;
-
-const canvas = document.getElementById('game');
-const status = document.getElementById('status');
-const ctx = canvas.getContext('2d');
-const game = newGame();
-const sound = makeSound();
-
-function readBest() {
-  try {
-    return Number.parseInt(window.localStorage.getItem(BEST_KEY) ?? '0', 10) || 0;
-  } catch {
-    return 0;
-  }
-}
-
-function saveBest(value) {
-  try {
-    window.localStorage.setItem(BEST_KEY, String(value));
-  } catch {
-    // Storage can be off (private windows): the best then lasts one visit.
-  }
-}
-
-function announce(message) {
-  status.textContent = message;
-}
-
-function fitCanvas() {
-  const ratio = window.devicePixelRatio || 1;
-  canvas.width = Math.round(window.innerWidth * ratio);
-  canvas.height = Math.round(window.innerHeight * ratio);
-  const scale = Math.min(canvas.width / FIELD_W, canvas.height / FIELD_H);
-  ctx.setTransform(scale, 0, 0, scale, (canvas.width - FIELD_W * scale) / 2, (canvas.height - FIELD_H * scale) / 2);
-}
-
-function runShot(name) {
-  game.best = readBest();
-  stageShot(name, game);
-  announce(`${game.screen === 'clear' ? 'Scene clear' : 'Playing'} — staged for a screenshot.`);
-  let painted = 0;
-  const paint = () => {
-    fitCanvas();
-    paintGame(ctx, game, seed);
-    painted += 1;
-    if (painted < 2) requestAnimationFrame(paint);
-    else window.__shotReady = true;
-  };
-  requestAnimationFrame(paint);
-}
-
-function runGame() {
-  game.best = readBest();
-  let last = performance.now();
-
-  function onIntent(intent) {
-    if (intent.type === 'blur') return;
-    if (intent.type === 'mute') {
-      const muted = sound.toggleMute();
-      game.message = muted ? 'Sound off.' : 'Sound on.';
-      return;
+const ui = {
+  score: $('score'), multiplier: $('multiplier'), timer: $('timer'),
+  counter: $('counter'), sceneName: $('scene-name'), sceneSub: $('scene-sub'),
+  combo: $('combo'), loupeBtn: $('tool-loupe'), uvBtn: $('tool-uv'), hintBtn: $('tool-hint'),
+  progress: $('gallery-progress'), log: $('forgers-log'), logCount: $('log-count'),
+  finalScore: $('final-score'), finalFound: $('final-found'), finalRank: $('final-rank'),
+  finalCombo: $('final-combo'), lightBtn: $('light-btn'),
+  showScreen(name) {
+    for (const s of ['title', 'play', 'done']) {
+      $(`screen-${s}`).classList.toggle('hidden', s !== name);
     }
-    if (game.screen === 'title' && (intent.type === 'start' || intent.type === 'click')) {
-      beginGame(game);
-      announce('Playing. Find all 7 differences.');
-      return;
-    }
-    if (game.screen === 'done' && intent.type === 'start') {
-      beginGame(game);
-      return;
-    }
-    if (game.screen === 'clear' && intent.type === 'start') {
-      advance(game);
-      sound.clear();
-      return;
-    }
-    if (game.screen === 'timeup' && intent.type === 'restart') {
-      startLevel(game, game.level);
-      return;
-    }
-    if (game.screen !== 'play') return;
-    if (intent.type === 'click') {
-      const found = clickAt(game, intent.x, intent.y);
-      if (found && !found.already) sound.found();
-      else if (!found) sound.miss();
-      if (game.screen === 'clear') {
-        sound.clear();
-        if (game.score > game.best) {
-          game.best = game.score;
-          saveBest(game.best);
-        }
-      }
-      announce(game.message);
-    } else if (intent.type === 'hint') {
-      if (useHint(game)) sound.hint();
-      announce(game.message);
-    } else if (intent.type === 'restart') {
-      startLevel(game, game.level);
-      announce('Scene restarted.');
-    } else if (intent.type === 'level') {
-      if (intent.level < 3) startLevel(game, intent.level);
-    }
-  }
+  },
+  flashMessage(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('show'), 2400);
+  },
+};
 
-  wireInput(canvas, onIntent);
+const canvas = $('game-canvas');
+const game = createGame(canvas, ui);
 
-  function frame(now) {
-    requestAnimationFrame(frame);
-    const dt = Math.min((now - last) / 1000, 0.25);
-    last = now;
-    if (game.screen === 'play') {
-      const event = tick(game, dt);
-      if (event === 'timeup') {
-        sound.timeup();
-        announce(game.message);
-      }
-    }
-    fitCanvas();
-    paintGame(ctx, game, seed);
-  }
+canvas.addEventListener('click', (e) => game.handleClick(e.clientX, e.clientY));
+canvas.addEventListener('mousemove', (e) => {
+  if (game.state.loupe.active) game.setLoupePos(e.clientX, e.clientY);
+});
+$('tool-loupe').addEventListener('click', () => game.useTool('loupe'));
+$('tool-uv').addEventListener('click', () => game.useTool('uv'));
+$('tool-hint').addEventListener('click', () => game.useTool('hint'));
+$('start-btn').addEventListener('click', () => game.startGame());
+$('replay-btn').addEventListener('click', () => game.startGame());
+// Gallery Light (v5, TURNABOUT-inspired): one button changes how the same
+// painting looks — daylight vs evening lamplight. It only changes the CSS
+// filter on the canvas, so both panels change identically and no difference
+// or click zone is affected. Default is daylight.
+let evening = false;
+$('light-btn').addEventListener('click', () => {
+  evening = !evening;
+  canvas.style.filter = evening ? 'sepia(0.28) brightness(0.92) saturate(1.15)' : '';
+  $('light-btn').textContent = evening ? '🕯️ Evening light' : '☀️ Daylight';
+});
+$('mute-btn').addEventListener('click', () => {
+  game.state.muted = !game.state.muted;
+  $('mute-btn').textContent = game.state.muted ? '🔇 Sound off' : '🔊 Sound on';
+});
 
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && game.screen === 'play') {
-      game.message = 'Paused while the tab is hidden — the clock keeps running.';
-    }
-  });
+window.addEventListener('keydown', (e) => {
+  if (e.key === '1') game.startScene(0);
+  if (e.key === '2') game.startScene(1);
+  if (e.key === '3') game.startScene(2);
+  if (e.key === '4') game.startScene(3);
+  if (e.key === '5') game.startScene(4);
+  if (e.key === '6') game.startScene(5);
+  if (e.key === 'l' || e.key === 'L') game.useTool('loupe');
+  if (e.key === 'u' || e.key === 'U') game.useTool('uv');
+  if (e.key === 'h' || e.key === 'H') game.useTool('hint');
+  if (e.key === 'r' || e.key === 'R') game.startGame();
+  if (e.key === 'm' || e.key === 'M') $('mute-btn').click();
+});
 
-  announce('Harbour Lights. Press Space or click to start.');
-  requestAnimationFrame(frame);
-}
+// Expose a small hook for automated play-testing (used by our own checks).
+window.__forgersGallery = game;
 
-if (shot) runShot(shot);
-else runGame();
+// Title screen first, unless a ?shot= preset takes over.
+ui.showScreen('title');
+game.renderHud();
+game.renderLog();
+game.startLoop();
+applyShotPreset(game, ui);
